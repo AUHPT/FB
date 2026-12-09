@@ -1,5 +1,6 @@
 /* ================= APP ================= */
-const KEY='mangroves-menu-studio-v1',FKEY='mangroves-menu-studio-fonts';
+const SA=(typeof STANDALONE!=='undefined'&&STANDALONE)||null;  /* set in single-menu pages (e.g. a shared buffet-tag link) */
+const KEY='mangroves-menu-studio-v1'+(SA?':'+SA.menu:''),FKEY='mangroves-menu-studio-fonts';
 const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,10);
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -52,6 +53,7 @@ function parse(){const p=location.hash.replace(/^#\/?/,'').split('/').filter(Boo
 function crumbs(parts){$('#crumbs').innerHTML='';parts.forEach((p,i)=>{if(i)$('#crumbs').append(h('span',{html:ico('chev',13),style:'color:#c4c4c8;display:flex'}));
   $('#crumbs').append(p.href?h('a',{href:p.href},p.t):h('span',{class:'cur'},p.t));});}
 function render(){route=parse();$('#topActions').innerHTML='';
+  if(SA){const id=SA.menu,o=OUTLETS.find(o=>o.id===SEED_MENUS[id].outlet);return editorScreen(o,id);}
   if(!route.outlet)return outletsScreen();
   const o=OUTLETS.find(o=>o.id===route.outlet);if(!o)return go('#/');
   if(!route.menu)return menusScreen(o);
@@ -94,7 +96,7 @@ let prevT=null;
 function touched(hist_){M.updatedAt=Date.now();persist();clearTimeout(prevT);prevT=setTimeout(refreshPreview,140);if(hist_!==false)pushHist(hist_==='now');}
 
 function editorScreen(o,id){M=DB.menus[id];MID=id;hist=[];fut=[];lastSnap=snap();SEL=null;if(M.sections[0]&&!M.sections.some(s=>SECT_OPEN.has(s.id)))SECT_OPEN.add(M.sections[0].id);
-  crumbs([{t:'Outlets',href:'#/'},{t:o.name,href:'#/'+o.id},{t:M.name}]);
+  if(SA){crumbs([{t:o.name+' · '+M.name}]);document.title=o.name+' '+M.name+' · Menu Studio';}else crumbs([{t:'Outlets',href:'#/'},{t:o.name,href:'#/'+o.id},{t:M.name}]);
   const ta=$('#topActions');ta.innerHTML='';
   ta.append(h('div',{class:'save-state',id:'saveState'},h('i'),h('span',{},'All changes saved')),
     h('button',{class:'btn ghost icon',id:'bUndo',title:'Undo (Ctrl/Cmd+Z)',html:ico('undo'),onclick:undo,disabled:true}),
@@ -121,8 +123,8 @@ function moreMenu(){const wrap=h('div',{style:'position:relative'});
   b.onclick=e=>{e.stopPropagation();const ex=wrap.querySelector('.menu-pop');if(ex){ex.remove();return;}
     const pop=h('div',{class:'menu-pop'},
       h('button',{onclick:historyModal,html:ico('reset')+'Version history…'}),h('hr'),
-      h('button',{onclick:exportBackup,html:ico('dl')+'Download backup (.json)'}),
-      h('button',{onclick:()=>importBackup(),html:ico('ul')+'Restore from backup…'}),
+      SA?null:h('button',{onclick:exportBackup,html:ico('dl')+'Download backup (.json)'}),
+      SA?null:h('button',{onclick:()=>importBackup(),html:ico('ul')+'Restore from backup…'}),
       h('hr'),h('button',{onclick:fontsModal,html:ico('font')+'Brand fonts…'}),
       h('hr'),h('button',{onclick:resetMenu,style:'color:var(--danger)',html:ico('reset')+'Reset this menu to original'}));
     wrap.append(pop);const close=()=>{pop.remove();document.removeEventListener('click',close);};setTimeout(()=>document.addEventListener('click',close),0);};
@@ -337,6 +339,11 @@ function buildPage(sc){const S=M.settings,tp=M.template;const G=(t,...k)=>h('div
       r.onload=()=>{const secs=btFromCSV(r.result);if(!secs.length){alert('No dishes found in '+f.name+'. Check the columns: English, Arabic, Allergens, Qty (and optional Section).');return;}
         if(replace){if(!confirm('Replace all '+counts(M).i+' dishes with the '+secs.reduce((a,s)=>a+s.items.length,0)+' in '+f.name+'?'))return;M.sections=secs;}else M.sections.push(...secs);
         touched('now');buildLeft();toast(f.name+' loaded');};r.readAsText(f,'UTF-8');};inp.click();};
+    const link=!SA&&typeof SHARE_LINKS!=='undefined'&&SHARE_LINKS[MID];
+    if(link){const url=new URL(link,location.href).href;
+      sc.append(G('Share with the team',h('p',{class:'note',style:'margin:0 0 10px'},'A separate page with only these buffet tags. People with this link can edit and print the tags, but cannot open the other menus. Edits made there show up here too.'),
+        h('div',{class:'row'},h('button',{class:'btn sm pri',onclick:()=>window.open(url,'_blank','noopener')},h('span',{class:'lbl'},'Open in new window ↗')),
+          h('button',{class:'btn sm',onclick:async()=>{try{await navigator.clipboard.writeText(url);toast('Link copied');}catch(e){prompt('Copy this link:',url);}}},'Copy link'))));}
     sc.append(G('Printing',fg(field(S,'layout','Layout',{cls:'full',select:[['sheet','A4 sheets · 9 cards per page with cut marks'],['single','One card per page (85 × 55 mm) · for card printers']]})),
         h('div',{class:'row'},toggle(S,'marks','Cut marks (A4 sheets)'),toggle(S,'frame','Rounded frame'),toggle(S,'sectionSheets','Each group starts a new sheet'))),
       G('Text',h('div',{class:'row'},toggle(S,'allergens','Show allergens at the bottom of the card'),toggle(S,'upper','English in capitals'))),

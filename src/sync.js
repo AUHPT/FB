@@ -2,7 +2,7 @@
    Every change is saved in this browser at once, and — when a shared-saving link is set in
    config.json — also to the team's Google Sheet, so everyone continues from the latest
    saved menu. Each save is kept as a version that can be restored. */
-const SKEY='mangroves-menu-studio-sync',UKEY='mangroves-menu-studio-user';
+const SKEY='mangroves-menu-studio-sync'+((typeof STANDALONE!=='undefined'&&STANDALONE)?':'+STANDALONE.menu:''),UKEY='mangroves-menu-studio-user';
 const CLOUD={url:'',ready:false,online:true,busy:false,timer:null,poll:null};
 let SYNC={};try{SYNC=JSON.parse(localStorage.getItem(SKEY))||{};}catch(e){}
 let USER={};try{USER=JSON.parse(localStorage.getItem(UKEY))||{};}catch(e){}
@@ -29,7 +29,7 @@ async function api(params,body){
 /* bring in the team's latest saves */
 async function cloudPull(first){
   if(!CLOUD.ready||CLOUD.busy)return;CLOUD.busy=true;let changed=[],conflicts=[];
-  try{const res=await api({action:'list'});if(!res.ok)throw new Error(res.error);CLOUD.online=true;
+  try{const res=await api((typeof STANDALONE!=='undefined'&&STANDALONE)?{action:'list',ids:STANDALONE.menu}:{action:'list'});if(!res.ok)throw new Error(res.error);CLOUD.online=true;
     for(const c of res.menus){if(!DB.menus[c.id]&&!SEED_MENUS[c.id])continue;
       const mine=SYNC[c.id];if(mine&&mine.rev>=c.rev)continue;
       if(staleContent(c.data,c.id)){SYNC[c.id]={rev:c.rev,at:c.at,by:c.by,hash:'-'};continue;}  /* shared copy predates a content update: upload the new one */

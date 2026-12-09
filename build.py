@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Build Menu Studio into one self-contained HTML file.
 
-    python3 build.py                      -> index.html (the public GitHub Pages version)
+    python3 build.py                      -> the main studio page (private name, see links.json),
+                                             one page per shared menu (e.g. Lilia buffet tags) and a
+                                             neutral index.html
+    python3 build.py --new-link lilia-buffet   -> gives that page a new address (old link stops working);
+                                             use "studio" to renew the main studio address
     python3 build.py --adobe-arabic DIR   -> dist/Menu_Studio_internal.html, with the licensed
                                              Adobe Arabic fonts (AdobeArabic-Regular/-Bold/-Italic
                                              .woff2 or .otf in DIR) built in. Never commit that file.
@@ -61,9 +65,13 @@ def tayo_fonts():
     return css
 
 
-def build(adobe_dir=None):
+def build(adobe_dir=None, standalone=None, share_links=None):
+    """standalone: a menu id -> a page with only that menu (no outlet or menu screens)."""
+    outlet = standalone.split('-')[0] if standalone else None
+    fonts_diya = diya_fonts(adobe_dir) if outlet in (None, 'diya') else ''
+    fonts_tayo = tayo_fonts() if outlet in (None, 'tayo') else ''
     head = (read('app_head.html').replace('/*FONTS*/', read('fonts', 'base-fonts.css'))
-            .replace('/*DIYAFONTS*/', diya_fonts(adobe_dir)).replace('/*TAYOFONTS*/', tayo_fonts()))
+            .replace('/*DIYAFONTS*/', fonts_diya).replace('/*TAYOFONTS*/', fonts_tayo))
     diya = (read('diya_seed.js').replace('__AT_TEAS__', read('data', 'at_teas.json'))
             .replace('__DR_TEAS__', read('data', 'dr_teas.json'))
             .replace('__DIYA_LOBBY_DRINKS__', read('data', 'diya_lobby_drinks.json'))
@@ -71,12 +79,48 @@ def build(adobe_dir=None):
             .replace('__DIYA_LOGO__', 'data:image/png;base64,' + b64(p('assets', 'diya_logo.png'))))
     tayo = (read('tayo_seed.js').replace('__TAYO_DATA__', read('data', 'tayo_seed_data.json'))
             .replace('__TAYO_LOGO__', 'data:image/png;base64,' + b64(p('assets', 'tayo_logo.png'))))
-    js = ('const LOGOS=' + read('data', 'logos.json') + ';\n'
-          'const TAYO_ART=' + read('data', 'tayo_art.json') + ';\n'
-          'const DIYA_ILLUS="data:image/jpeg;base64,' + b64(p('assets', 'diya_illustration.jpg')) + '";\n'
-          + '\n'.join([read('seed.js'), diya, tayo, read('engine.js'), read('diya_engine.js'),
-                       read('tayo_engine.js'), read('buffet_engine.js'), read('sync.js'), read('app.js')]))
+    if standalone:
+        pre = ('const STANDALONE=' + json.dumps({'menu': standalone}) + ';\n'
+               'const LOGOS=' + read('data', 'logos.json') + ';\n'
+               'const TAYO_ART=' + (read('data', 'tayo_art.json') if outlet == 'tayo' else '{}') + ';\n'
+               'const DIYA_ILLUS=' + ('"data:image/jpeg;base64,' + b64(p('assets', 'diya_illustration.jpg')) + '"' if outlet == 'diya' else '""') + ';\n')
+        trim = f'for(const k in SEED_MENUS)if(k!=={json.dumps(standalone)})delete SEED_MENUS[k];\n'
+    else:
+        pre = ('const STANDALONE=null;\nconst SHARE_LINKS=' + json.dumps(share_links or {}) + ';\n'
+               'const LOGOS=' + read('data', 'logos.json') + ';\n'
+               'const TAYO_ART=' + read('data', 'tayo_art.json') + ';\n'
+               'const DIYA_ILLUS="data:image/jpeg;base64,' + b64(p('assets', 'diya_illustration.jpg')) + '";\n')
+        trim = ''
+    js = pre + '\n'.join([read('seed.js'), diya, tayo, trim, read('engine.js'), read('diya_engine.js'),
+                           read('tayo_engine.js'), read('buffet_engine.js'), read('sync.js'), read('app.js')])
     return head + '<script>\n' + js + '\n</script>\n</body>\n</html>\n'
+
+
+LANDING = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>The Mangroves Abu Dhabi</title>
+<style>html,body{height:100%;margin:0}body{display:grid;place-items:center;background:#ECE6DA;color:#324F47;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;text-align:center}
+b{display:block;font-size:17px;margin-bottom:6px}</style></head>
+<body><div><b>The Mangroves Abu Dhabi</b>Please use the link you were given.</div></body></html>
+"""
+
+# Which single-menu pages to publish (menu id -> file name prefix). Add more here later.
+STANDALONE_PAGES = {'lilia-buffet': 'buffet-lilia'}
+
+
+def links(renew=()):
+    """links.json holds the private page names. Delete an entry (or use --new-link) to make a new one;
+    the old address then stops working."""
+    import secrets
+    path = os.path.join(ROOT, 'links.json')
+    L = json.load(open(path)) if os.path.exists(path) else {}
+    if 'studio' not in L or 'studio' in renew:
+        L['studio'] = 'studio-' + secrets.token_urlsafe(9).replace('_', 'x').replace('-', 'z')
+    pages = L.setdefault('pages', {})
+    for mid, prefix in STANDALONE_PAGES.items():
+        if mid not in pages or mid in renew:
+            pages[mid] = prefix + '-' + secrets.token_urlsafe(9).replace('_', 'x').replace('-', 'z')
+    json.dump(L, open(path, 'w'), indent=2)
+    return L
 
 
 if __name__ == '__main__':
@@ -85,8 +129,21 @@ if __name__ == '__main__':
         os.makedirs(os.path.join(ROOT, 'dist'), exist_ok=True)
         out = os.path.join(ROOT, 'dist', 'Menu_Studio_internal.html')
         html = build(args[1])
-    else:
-        out = os.path.join(ROOT, 'index.html')
-        html = build()
-    open(out, 'w', encoding='utf-8').write(html)
-    print(f'Wrote {os.path.relpath(out, ROOT)} ({len(html) / 1e6:.1f} MB)')
+        open(out, 'w', encoding='utf-8').write(html)
+        print(f'Wrote {os.path.relpath(out, ROOT)} ({len(html) / 1e6:.1f} MB)')
+        sys.exit()
+    renew = args[args.index('--new-link') + 1:] if '--new-link' in args else []
+    L = links(renew)
+    keep = {'index.html', L['studio'] + '.html'} | {v + '.html' for v in L['pages'].values()}
+    for f in os.listdir(ROOT):   # remove pages whose address was renewed
+        if f.endswith('.html') and f not in keep and (f.startswith('studio-') or any(f.startswith(x + '-') for x in STANDALONE_PAGES.values())):
+            os.remove(os.path.join(ROOT, f)); print('Removed old page', f)
+    open(os.path.join(ROOT, 'index.html'), 'w', encoding='utf-8').write(LANDING)
+    share = {mid: name + '.html' for mid, name in L['pages'].items()}
+    html = build(share_links=share)
+    open(os.path.join(ROOT, L['studio'] + '.html'), 'w', encoding='utf-8').write(html)
+    print(f"Main studio:   {L['studio']}.html ({len(html) / 1e6:.1f} MB)")
+    for mid, name in L['pages'].items():
+        h = build(standalone=mid)
+        open(os.path.join(ROOT, name + '.html'), 'w', encoding='utf-8').write(h)
+        print(f'{mid:14s} {name}.html ({len(h) / 1e6:.1f} MB)')

@@ -19,7 +19,10 @@ const HISTORY = 'History';    // every saved version
 function doGet(e) {
   const p = e.parameter || {};
   try {
-    if (p.action === 'list') return out({ ok: true, menus: listMenus() });
+    if (p.action === 'list') {
+      const ids = p.ids ? String(p.ids).split(',') : null;   // single-menu pages ask only for their own menu
+      return out({ ok: true, menus: listMenus().filter(m => !ids || ids.indexOf(m.id) > -1) });
+    }
     if (p.action === 'history') return out({ ok: true, versions: history(p.id) });
     if (p.action === 'version') return out({ ok: true, version: version(p.id, Number(p.rev)) });
     if (p.action === 'ping') return out({ ok: true });
